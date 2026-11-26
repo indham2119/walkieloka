@@ -50,7 +50,7 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
         playsInSilentMode: true,
         allowsRecording: true,
         shouldPlayInBackground: true,
-        interruptionMode: 'duckOthers',
+        interruptionMode: 'doNotMix', // iOS lebih andal memutar suara dari background dengan sesi non-mix
       });
     })();
   }, []);
