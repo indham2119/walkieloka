@@ -1,0 +1,46 @@
+# WalkieLoka 📻
+
+Prototype aplikasi **walkie-talkie + live location** untuk Android & iOS, dibuat dengan Expo (React Native).
+
+## Fitur
+- **Push-to-talk**: tahan tombol oranye untuk bicara (maks. 30 detik), lepas untuk mengirim. Semua anggota channel langsung mendengar suaranya.
+- **Live location**: posisi setiap anggota tampil di peta dan diperbarui tiap ±5 detik.
+- **Channel dengan kode**: siapa pun yang memasukkan kode channel yang sama masuk ke grup yang sama.
+
+## Cara kerja (singkat)
+Backend memakai **Supabase Realtime** (gratis), tanpa login dan tanpa tabel database:
+- *Presence* → daftar anggota online + lokasi terakhir mereka.
+- *Broadcast* → pesan suara pendek (audio AAC kecil) dikirim ke anggota lain dan diputar otomatis.
+
+## Menyiapkan Supabase (sekali saja, ±3 menit)
+1. Daftar gratis di https://supabase.com lalu klik **New project**.
+2. Setelah project jadi, buka **Project Settings → API**.
+3. Salin **Project URL** dan **anon public key**.
+4. Di folder proyek ini, salin `.env.example` menjadi `.env`, lalu isi:
+   ```
+   EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+   ```
+
+## Mencoba di HP (Expo Go)
+Butuh komputer dengan [Node.js](https://nodejs.org) (versi 20 ke atas).
+1. Install aplikasi **Expo Go** di HP (Play Store / App Store).
+2. Di komputer:
+   ```bash
+   npm install
+   npx expo start --tunnel
+   ```
+3. Scan QR code yang muncul:
+   - Android: scan dari dalam aplikasi Expo Go.
+   - iPhone: scan dengan aplikasi Kamera.
+4. Isi nama dan kode channel (misal `tim-lapangan`). Lakukan hal yang sama di HP kedua dengan kode channel yang sama, lalu coba tahan tombol untuk bicara.
+
+## Keterbatasan prototype
+- Suara dikirim per pesan (rekam → kirim → diputar), bukan streaming langsung seperti telepon. Jeda ±1 detik.
+- Lokasi hanya dibagikan saat aplikasi terbuka (belum ada mode background).
+- Belum ada login; siapa pun yang tahu kode channel bisa ikut.
+
+## Langkah berikutnya (versi produksi)
+- Suara streaming real-time (WebRTC / LiveKit) dan tetap aktif di background.
+- Login & channel privat, riwayat pesan suara.
+- Build ke Play Store / App Store dengan EAS Build.
