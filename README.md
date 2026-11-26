@@ -4,7 +4,7 @@ Prototype aplikasi **walkie-talkie + live location** untuk Android & iOS, dibuat
 
 ## Fitur
 - **Push-to-talk**: tahan tombol oranye untuk bicara (maks. 30 detik), lepas untuk mengirim. Semua anggota channel langsung mendengar suaranya.
-- **Live location**: posisi setiap anggota tampil di peta dan diperbarui tiap ±5 detik.
+- **Live location**: posisi setiap anggota tampil di peta (OpenStreetMap, tanpa API key) dan diperbarui tiap ±5 detik.
 - **Channel dengan kode**: siapa pun yang memasukkan kode channel yang sama masuk ke grup yang sama.
 
 ## Cara kerja (singkat)
@@ -34,6 +34,17 @@ Butuh komputer dengan [Node.js](https://nodejs.org) (versi 20 ke atas).
    - Android: scan dari dalam aplikasi Expo Go.
    - iPhone: scan dengan aplikasi Kamera.
 4. Isi nama dan kode channel (misal `tim-lapangan`). Lakukan hal yang sama di HP kedua dengan kode channel yang sama, lalu coba tahan tombol untuk bicara.
+
+## Membuat APK Android (tanpa Expo Go)
+Butuh akun Expo gratis (https://expo.dev).
+```bash
+npx expo login
+npx eas-cli@latest init
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_SUPABASE_URL --value https://xxxx.supabase.co --visibility plaintext
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value sb_publishable_... --visibility plaintext
+npx eas-cli@latest build -p android --profile preview
+```
+Setelah selesai (±10–20 menit), EAS memberi link untuk mengunduh file `.apk` yang bisa dibagikan ke teman.
 
 ## Keterbatasan prototype
 - Suara dikirim per pesan (rekam → kirim → diputar), bukan streaming langsung seperti telepon. Jeda ±1 detik.

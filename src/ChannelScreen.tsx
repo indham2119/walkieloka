@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import MapView, { Marker } from 'react-native-maps';
+import { LiveMap, type LiveMapHandle } from './LiveMap';
 import {
   AudioQuality,
   IOSOutputFormat,
@@ -39,8 +39,7 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
   const [sending, setSending] = useState(false);
   const startedAt = useRef(0);
   const limitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mapRef = useRef<MapView>(null);
-  const centered = useRef(false);
+  const mapRef = useRef<LiveMapHandle>(null);
 
   useEffect(() => {
     (async () => {
@@ -49,18 +48,6 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
       await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
     })();
   }, []);
-
-  useEffect(() => {
-    if (myLocation && !centered.current && mapRef.current) {
-      centered.current = true;
-      mapRef.current.animateToRegion({
-        latitude: myLocation.lat,
-        longitude: myLocation.lng,
-        latitudeDelta: 0.02,
-        longitudeDelta: 0.02,
-      });
-    }
-  }, [myLocation]);
 
   async function startTalk() {
     if (talking || sending) return;
@@ -94,28 +81,10 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
   }
 
   const others = members.filter((m) => m.id !== me.id);
-  const withLocation = members.filter((m) => m.lat != null && m.lng != null);
 
   return (
     <View style={styles.root}>
-      <MapView
-        ref={mapRef}
-        style={StyleSheet.absoluteFill}
-        showsUserLocation
-        initialRegion={{ latitude: -6.2, longitude: 106.816, latitudeDelta: 0.5, longitudeDelta: 0.5 }}
-      >
-        {withLocation
-          .filter((m) => m.id !== me.id)
-          .map((m) => (
-            <Marker
-              key={m.id}
-              coordinate={{ latitude: m.lat!, longitude: m.lng! }}
-              title={m.name}
-              description={m.updatedAt ? `Update ${new Date(m.updatedAt).toLocaleTimeString()}` : undefined}
-              pinColor={m.color}
-            />
-          ))}
-      </MapView>
+      <LiveMap ref={mapRef} members={members} meId={me.id} myLocation={myLocation} />
 
       <SafeAreaView edges={['top']} style={styles.topBar} pointerEvents="box-none">
         <View style={styles.header}>
@@ -137,13 +106,7 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
                 key={m.id}
                 style={[styles.chip, { borderColor: m.color }]}
                 onPress={() =>
-                  m.lat != null &&
-                  mapRef.current?.animateToRegion({
-                    latitude: m.lat,
-                    longitude: m.lng!,
-                    latitudeDelta: 0.01,
-                    longitudeDelta: 0.01,
-                  })
+                  m.lat != null && m.lng != null && mapRef.current?.focus(m.lat, m.lng)
                 }
               >
                 <View style={[styles.dot, { backgroundColor: m.color }]} />
