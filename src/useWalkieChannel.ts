@@ -5,6 +5,7 @@ import { createAudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import { supabase } from './supabase';
 import { colorFor, randomId } from './colors';
+import { startBackgroundMode } from './backgroundLocation';
 import type { Member, VoicePayload } from './types';
 
 type Status = 'connecting' | 'online' | 'offline';
@@ -104,9 +105,9 @@ export function useWalkieChannel({ me, channelCode }: Options) {
     };
   }, [channelCode, me.id, me.name, enqueueVoice]);
 
-  // ---------- Lokasi saya (dibagikan lewat presence) ----------
+  // ---------- Lokasi saya (dibagikan lewat presence) + mode background ----------
   useEffect(() => {
-    let sub: Location.LocationSubscription | null = null;
+    let stop: (() => void) | null = null;
     let cancelled = false;
     (async () => {
       const perm = await Location.requestForegroundPermissionsAsync();
@@ -114,22 +115,19 @@ export function useWalkieChannel({ me, channelCode }: Options) {
         setLocationError('Izin lokasi ditolak. Aktifkan di pengaturan HP.');
         return;
       }
-      sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 5 },
-        (pos) => {
-          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          locRef.current = loc;
-          setMyLocation(loc);
-          channelRef.current?.track({ name: me.name, ...loc, updatedAt: Date.now() });
-        },
-      );
-      if (cancelled) sub.remove();
+      const s = await startBackgroundMode(channelCode, (loc) => {
+        locRef.current = loc;
+        setMyLocation(loc);
+        channelRef.current?.track({ name: me.name, ...loc, updatedAt: Date.now() });
+      });
+      if (cancelled) s();
+      else stop = s;
     })();
     return () => {
       cancelled = true;
-      sub?.remove();
+      stop?.();
     };
-  }, [me.name]);
+  }, [me.name, channelCode]);
 
   // ---------- Kirim suara ----------
   const sendVoice = useCallback(

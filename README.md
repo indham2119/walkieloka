@@ -48,7 +48,7 @@ Setelah selesai (±10–20 menit), EAS memberi link untuk mengunduh file `.apk` 
 
 ## Keterbatasan prototype
 - Suara dikirim per pesan (rekam → kirim → diputar), bukan streaming langsung seperti telepon. Jeda ±1 detik.
-- Lokasi hanya dibagikan saat aplikasi terbuka (belum ada mode background).
+- Suara & lokasi tetap jalan saat layar mati / aplikasi di background (Android menampilkan notifikasi "WalkieLoka aktif"), tapi berhenti jika aplikasi ditutup paksa (di-swipe).
 - Belum ada login; siapa pun yang tahu kode channel bisa ikut.
 
 ## Langkah berikutnya (versi produksi)

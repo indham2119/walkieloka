@@ -32,15 +32,24 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "WalkieLoka butuh mikrofon untuk fitur push-to-talk."
+          "microphonePermission": "WalkieLoka butuh mikrofon untuk fitur push-to-talk.",
+          "enableBackgroundPlayback": true
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "WalkieLoka membagikan lokasi Anda ke anggota channel."
+          "locationWhenInUsePermission": "WalkieLoka membagikan lokasi Anda ke anggota channel, juga saat layar mati selama channel aktif.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ]
-    ]
+    ],
+    "owner": "saddam2121",
+    "extra": {
+      "eas": {
+        "projectId": "1f388aaa-c1e8-4994-ac8d-09f6f3c4561f"
+      }
+    }
   }
 }

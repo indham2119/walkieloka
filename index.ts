@@ -1,3 +1,5 @@
+// Daftarkan task lokasi background sebelum aplikasi dirender.
+import './src/backgroundLocation';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

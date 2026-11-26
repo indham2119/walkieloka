@@ -45,7 +45,13 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
     (async () => {
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) Alert.alert('Mikrofon', 'Izin mikrofon dibutuhkan untuk bicara.');
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+      // shouldPlayInBackground: suara teman tetap diputar saat layar mati / aplikasi di background.
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        allowsRecording: true,
+        shouldPlayInBackground: true,
+        interruptionMode: 'duckOthers',
+      });
     })();
   }, []);
 
