@@ -15,11 +15,11 @@ Backend memakai **Supabase Realtime** (gratis), tanpa login dan tanpa tabel data
 ## Menyiapkan Supabase (sekali saja, ±3 menit)
 1. Daftar gratis di https://supabase.com lalu klik **New project**.
 2. Setelah project jadi, buka **Project Settings → API**.
-3. Salin **Project URL** dan **anon public key**.
+3. Salin **Project URL** dan **Publishable key** (`sb_publishable_...`, atau anon key lama).
 4. Di folder proyek ini, salin `.env.example` menjadi `.env`, lalu isi:
    ```
    EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-   EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
    ```
 
 ## Mencoba di HP (Expo Go)
