@@ -43,7 +43,7 @@ export function useWalkieChannel({ me, channelCode }: Options) {
       const file = new File(Paths.cache, `rx-${next.id}${next.ext}`);
       if (file.exists) file.delete();
       file.writeSync(next.b64, { encoding: 'base64' });
-      const player = createAudioPlayer(file.uri);
+      const player = createAudioPlayer(file.uri, { keepAudioSessionActive: true });
       let done = false;
       const finish = () => {
         if (done) return;

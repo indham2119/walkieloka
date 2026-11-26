@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LiveMap, type LiveMapHandle } from './LiveMap';
 import {
   AudioQuality,
+  createAudioPlayer,
+  type AudioPlayer,
   IOSOutputFormat,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
@@ -42,6 +44,8 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
   const mapRef = useRef<LiveMapHandle>(null);
 
   useEffect(() => {
+    let keepAlive: AudioPlayer | null = null;
+    let cancelled = false;
     (async () => {
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) Alert.alert('Mikrofon', 'Izin mikrofon dibutuhkan untuk bicara.');
@@ -50,9 +54,20 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
         playsInSilentMode: true,
         allowsRecording: true,
         shouldPlayInBackground: true,
-        interruptionMode: 'doNotMix', // iOS lebih andal memutar suara dari background dengan sesi non-mix
+        interruptionMode: 'mixWithOthers',
       });
+      if (cancelled || Platform.OS !== 'ios') return;
+      // iOS menghentikan aplikasi beberapa detik setelah layar dikunci kalau tidak ada audio yang
+      // sedang diputar. Putar audio hening berulang supaya sesi audio (dan koneksi) tetap hidup
+      // selama berada di channel. Android sudah dijaga oleh foreground service.
+      keepAlive = createAudioPlayer(require('../assets/silence.wav'), { keepAudioSessionActive: true });
+      keepAlive.loop = true;
+      keepAlive.play();
     })();
+    return () => {
+      cancelled = true;
+      keepAlive?.remove();
+    };
   }, []);
 
   async function startTalk() {
