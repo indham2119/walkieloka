@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import * as Location from 'expo-location';
@@ -20,7 +20,9 @@ type Options = { me: { id: string; name: string }; channelCode: string };
  */
 export function useWalkieChannel({ me, channelCode }: Options) {
   const [status, setStatus] = useState<Status>('connecting');
-  const [members, setMembers] = useState<Member[]>([]);
+  // Siapa yang online (dari presence) dan lokasi terakhir tiap anggota (dari broadcast 'loc').
+  const [online, setOnline] = useState<Record<string, string>>({});
+  const [locs, setLocs] = useState<Record<string, { lat: number; lng: number; updatedAt: number }>>({});
   const [myLocation, setMyLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [speaking, setSpeaking] = useState<string | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -29,6 +31,33 @@ export function useWalkieChannel({ me, channelCode }: Options) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const locRef = useRef<{ lat: number; lng: number } | null>(null);
   const queueRef = useRef<VoicePayload[]>([]);
+  const statusRef = useRef<Status>('connecting');
+  const lastSent = useRef<{ lat: number; lng: number; at: number } | null>(null);
+
+  /**
+   * Kirim lokasi saya lewat broadcast (BUKAN presence.track: server memutus klien yang
+   * terlalu sering memanggil track — "Client presence rate limit exceeded").
+   * Dibatasi: maks 1x/5 detik dan hanya jika bergeser >10 m, plus kirim ulang tiap 30 detik.
+   */
+  const sendLocation = useCallback(
+    (force = false) => {
+      const loc = locRef.current;
+      const ch = channelRef.current;
+      if (!loc || !ch || statusRef.current !== 'online') return;
+      const now = Date.now();
+      const prev = lastSent.current;
+      if (!force && prev) {
+        const since = now - prev.at;
+        const moved = distanceM(prev, loc);
+        if (since < 5000) return;
+        if (moved < 10 && since < 30_000) return;
+      }
+      lastSent.current = { ...loc, at: now };
+      ch.send({ type: 'broadcast', event: 'loc', payload: { id: me.id, lat: loc.lat, lng: loc.lng, at: now } });
+    },
+    [me.id],
+  );
+
   const playingRef = useRef(false);
 
   // ---------- Pemutaran suara masuk (antrean, satu per satu) ----------
@@ -80,7 +109,6 @@ export function useWalkieChannel({ me, channelCode }: Options) {
   const [attempt, setAttempt] = useState(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failures = useRef(0);
-  const statusRef = useRef<Status>('connecting');
   const updateStatus = (s: Status) => {
     statusRef.current = s;
     setStatus(s);
@@ -114,12 +142,19 @@ export function useWalkieChannel({ me, channelCode }: Options) {
 
     channel
       .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState<{ name: string; lat?: number; lng?: number; updatedAt?: number }>();
-        const list: Member[] = Object.entries(state).map(([id, metas]) => {
-          const m = metas[metas.length - 1];
-          return { id, name: m.name, color: colorFor(id), lat: m.lat, lng: m.lng, updatedAt: m.updatedAt };
-        });
-        setMembers(list);
+        const state = channel.presenceState<{ name: string }>();
+        const next: Record<string, string> = {};
+        for (const [id, metas] of Object.entries(state)) next[id] = metas[metas.length - 1]?.name ?? '?';
+        setOnline(next);
+      })
+      // Ada anggota baru: kirim lokasi saya sekali supaya dia langsung melihat posisi saya.
+      .on('presence', { event: 'join' }, ({ key }) => {
+        if (key !== me.id) setTimeout(() => sendLocation(true), 500 + Math.random() * 1500);
+      })
+      .on('broadcast', { event: 'loc' }, ({ payload }) => {
+        const p = payload as { id: string; lat: number; lng: number; at: number };
+        if (!p?.id || typeof p.lat !== 'number') return;
+        setLocs((prev) => ({ ...prev, [p.id]: { lat: p.lat, lng: p.lng, updatedAt: p.at } }));
       })
       .on('broadcast', { event: 'voice' }, ({ payload }) => enqueueVoice(payload as VoicePayload))
       .subscribe(async (s, err) => {
@@ -128,7 +163,9 @@ export function useWalkieChannel({ me, channelCode }: Options) {
           failures.current = 0;
           updateStatus('online');
           setLastError(null);
-          await channel.track({ name: me.name, ...locRef.current, updatedAt: Date.now() });
+          // Presence hanya untuk "siapa yang online" — cukup sekali saat masuk.
+          await channel.track({ name: me.name });
+          sendLocation(true);
         } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
           updateStatus('offline');
           setLastError(
@@ -147,7 +184,22 @@ export function useWalkieChannel({ me, channelCode }: Options) {
       channelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [channelCode, me.id, me.name, enqueueVoice, attempt]);
+  }, [channelCode, me.id, me.name, enqueueVoice, sendLocation, attempt]);
+
+  // Kirim ulang lokasi berkala (tiap 30 detik) walaupun tidak bergerak.
+  useEffect(() => {
+    const t = setInterval(() => sendLocation(), 30_000);
+    return () => clearInterval(t);
+  }, [sendLocation]);
+
+  const members: Member[] = useMemo(
+    () =>
+      Object.entries(online).map(([id, name]) => {
+        const l = id === me.id ? locRef.current && { ...locRef.current, updatedAt: Date.now() } : locs[id];
+        return { id, name, color: colorFor(id), lat: l?.lat, lng: l?.lng, updatedAt: l?.updatedAt };
+      }),
+    [online, locs, me.id],
+  );
 
   // Saat aplikasi kembali dibuka, langsung sambung ulang kalau sedang terputus.
   useEffect(() => {
@@ -165,7 +217,7 @@ export function useWalkieChannel({ me, channelCode }: Options) {
     return () => clearInterval(t);
   }, [reconnectNow]);
 
-  // ---------- Lokasi saya (dibagikan lewat presence) + mode background ----------
+  // ---------- Lokasi saya (dibagikan lewat broadcast 'loc') + mode background ----------
   useEffect(() => {
     let stop: (() => void) | null = null;
     let cancelled = false;
@@ -178,7 +230,7 @@ export function useWalkieChannel({ me, channelCode }: Options) {
       const s = await startBackgroundMode(channelCode, (loc) => {
         locRef.current = loc;
         setMyLocation(loc);
-        channelRef.current?.track({ name: me.name, ...loc, updatedAt: Date.now() });
+        sendLocation();
       });
       if (cancelled) s();
       else stop = s;
@@ -187,7 +239,7 @@ export function useWalkieChannel({ me, channelCode }: Options) {
       cancelled = true;
       stop?.();
     };
-  }, [me.name, channelCode]);
+  }, [channelCode, sendLocation]);
 
   // ---------- Kirim suara ----------
   const sendVoice = useCallback(
@@ -204,4 +256,13 @@ export function useWalkieChannel({ me, channelCode }: Options) {
   );
 
   return { status, members, myLocation, speaking, locationError, lastError, sendVoice, reconnectNow };
+}
+
+/** Jarak kira-kira dalam meter (cukup akurat untuk jarak pendek). */
+function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const x = toRad(b.lng - a.lng) * Math.cos(toRad((a.lat + b.lat) / 2));
+  const y = toRad(b.lat - a.lat);
+  return Math.sqrt(x * x + y * y) * R;
 }
