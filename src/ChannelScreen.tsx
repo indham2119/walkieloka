@@ -35,7 +35,7 @@ const MAX_TALK_MS = 30_000;
 type Props = { me: { id: string; name: string }; channelCode: string; onLeave: () => void };
 
 export function ChannelScreen({ me, channelCode, onLeave }: Props) {
-  const { status, members, myLocation, speaking, locationError, sendVoice } = useWalkieChannel({ me, channelCode });
+  const { status, members, myLocation, speaking, locationError, lastError, sendVoice, reconnectNow } = useWalkieChannel({ me, channelCode });
   const recorder = useAudioRecorder(VOICE_OPTIONS);
   const [talking, setTalking] = useState(false);
   const [sending, setSending] = useState(false);
@@ -111,10 +111,16 @@ export function ChannelScreen({ me, channelCode, onLeave }: Props) {
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.channel}>#{channelCode}</Text>
-            <Text style={styles.meta}>
-              {status === 'online' ? '🟢 Online' : status === 'connecting' ? '🟡 Menghubungkan…' : '🔴 Terputus'} ·{' '}
-              {members.length} anggota
-            </Text>
+            <Pressable onPress={status === 'online' ? undefined : reconnectNow} hitSlop={8}>
+              <Text style={styles.meta}>
+                {status === 'online'
+                  ? `🟢 Online · ${members.length} anggota`
+                  : status === 'connecting'
+                    ? '🟡 Menghubungkan…'
+                    : '🔴 Terputus · ketuk untuk sambung ulang'}
+              </Text>
+              {status === 'offline' && lastError ? <Text style={styles.errorDetail}>{lastError}</Text> : null}
+            </Pressable>
           </View>
           <Pressable onPress={onLeave} style={styles.leave}>
             <Text style={styles.leaveText}>Keluar</Text>
@@ -179,6 +185,7 @@ const styles = StyleSheet.create({
   },
   channel: { color: '#fff', fontSize: 18, fontWeight: '800' },
   meta: { color: '#CBD5E1', fontSize: 12, marginTop: 2 },
+  errorDetail: { color: '#FCA5A5', fontSize: 10, marginTop: 2 },
   leave: { backgroundColor: '#334155', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   leaveText: { color: '#fff', fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8, gap: 6 },

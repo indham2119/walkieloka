@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import * as Location from 'expo-location';
 import { createAudioPlayer } from 'expo-audio';
@@ -23,6 +24,7 @@ export function useWalkieChannel({ me, channelCode }: Options) {
   const [myLocation, setMyLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [speaking, setSpeaking] = useState<string | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
 
   const channelRef = useRef<RealtimeChannel | null>(null);
   const locRef = useRef<{ lat: number; lng: number } | null>(null);
@@ -73,12 +75,42 @@ export function useWalkieChannel({ me, channelCode }: Options) {
     [playNext],
   );
 
-  // ---------- Koneksi realtime ----------
+  // ---------- Koneksi realtime (dengan sambung-ulang otomatis) ----------
+  // Naikkan angka ini untuk memaksa membuat channel baru (sambung ulang).
+  const [attempt, setAttempt] = useState(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const failures = useRef(0);
+  const statusRef = useRef<Status>('connecting');
+  const updateStatus = (s: Status) => {
+    statusRef.current = s;
+    setStatus(s);
+  };
+
+  const reconnectNow = useCallback(() => {
+    if (retryTimer.current) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+    setAttempt((a) => a + 1);
+  }, []);
+
   useEffect(() => {
+    updateStatus('connecting');
+    setLastError(null);
+    let disposed = false;
     const channel = supabase.channel(`walkie:${channelCode.toLowerCase()}`, {
       config: { broadcast: { self: false }, presence: { key: me.id } },
     });
     channelRef.current = channel;
+
+    const scheduleRetry = () => {
+      if (disposed || retryTimer.current) return;
+      failures.current += 1;
+      // 2s, 4s, 8s, ... maksimal 30s
+      const delay = Math.min(30_000, 1000 * 2 ** Math.min(failures.current, 5));
+      retryTimer.current = setTimeout(() => {
+        retryTimer.current = null;
+        if (!disposed) setAttempt((a) => a + 1);
+      }, delay);
+    };
 
     channel
       .on('presence', { event: 'sync' }, () => {
@@ -90,20 +122,44 @@ export function useWalkieChannel({ me, channelCode }: Options) {
         setMembers(list);
       })
       .on('broadcast', { event: 'voice' }, ({ payload }) => enqueueVoice(payload as VoicePayload))
-      .subscribe(async (s) => {
+      .subscribe(async (s, err) => {
+        if (disposed) return;
         if (s === 'SUBSCRIBED') {
-          setStatus('online');
+          failures.current = 0;
+          updateStatus('online');
+          setLastError(null);
           await channel.track({ name: me.name, ...locRef.current, updatedAt: Date.now() });
         } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
-          setStatus('offline');
+          updateStatus('offline');
+          setLastError(err?.message ? `${s}: ${err.message}` : s);
+          scheduleRetry();
         }
       });
 
     return () => {
+      disposed = true;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = null;
       channelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [channelCode, me.id, me.name, enqueueVoice]);
+  }, [channelCode, me.id, me.name, enqueueVoice, attempt]);
+
+  // Saat aplikasi kembali dibuka, langsung sambung ulang kalau sedang terputus.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active' && statusRef.current !== 'online') reconnectNow();
+    });
+    return () => sub.remove();
+  }, [reconnectNow]);
+
+  // Pengaman: kalau status "terputus" bertahan, coba lagi berkala (misalnya setelah sinyal kembali).
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (statusRef.current === 'offline' && !retryTimer.current) reconnectNow();
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [reconnectNow]);
 
   // ---------- Lokasi saya (dibagikan lewat presence) + mode background ----------
   useEffect(() => {
@@ -143,5 +199,5 @@ export function useWalkieChannel({ me, channelCode }: Options) {
     [me.id, me.name],
   );
 
-  return { status, members, myLocation, speaking, locationError, sendVoice };
+  return { status, members, myLocation, speaking, locationError, lastError, sendVoice, reconnectNow };
 }
