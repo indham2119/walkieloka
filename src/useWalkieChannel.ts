@@ -4,7 +4,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import * as Location from 'expo-location';
 import { createAudioPlayer } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
-import { supabase } from './supabase';
+import { connDiag, supabase } from './supabase';
 import { colorFor, randomId } from './colors';
 import { startBackgroundMode } from './backgroundLocation';
 import type { Member, VoicePayload } from './types';
@@ -131,7 +131,11 @@ export function useWalkieChannel({ me, channelCode }: Options) {
           await channel.track({ name: me.name, ...locRef.current, updatedAt: Date.now() });
         } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
           updateStatus('offline');
-          setLastError(err?.message ? `${s}: ${err.message}` : s);
+          setLastError(
+            [err?.message ? `${s}: ${err.message}` : s, connDiag.heartbeat && `hb ${connDiag.heartbeat}`, connDiag.log]
+              .filter(Boolean)
+              .join(' · '),
+          );
           scheduleRetry();
         }
       });
